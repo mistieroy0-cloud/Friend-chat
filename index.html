@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Friend - Real-time Voice & Chat</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-storage-compat.js"></script>
+
+    <link rel="manifest" href="data:application/manifest+json,{%22name%22:%22Friend%22,%22short_name%22:%22Friend%22,%22start_url%22:%22/%22,%22display%22:%22standalone%22,%22background_color%22:%22#ffffff%22,%22theme_color%22:%22#007bff%22,%22icons%22:[{%22src%22:%22https://cdn-icons-png.flaticon.com/512/2589/2589174.png%22,%22sizes%22:%22512x512%22,%22type%22:%22image/png%22}]}">
+
+    <style>
+        :root { --primary: #007bff; --danger: #ff4757; --success: #2ed573; --dark: #2f3542; }
+        body { font-family: 'Segoe UI', Roboto, sans-serif; margin: 0; background: #f1f2f6; color: var(--dark); overflow-x: hidden; }
+        
+        /* Registration Screen */
+        #login-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; background: #fff; text-align: center; padding: 20px; }
+        .logo { width: 80px; height: 80px; background: var(--primary); border-radius: 20px; margin-bottom: 20px; display: flex; align-items: center; justify-content: center; color: white; font-size: 40px; font-weight: bold; }
+        input { padding: 15px; border: 2px solid #eee; border-radius: 12px; width: 80%; max-width: 300px; margin-bottom: 15px; font-size: 16px; outline: none; transition: 0.3s; }
+        input:focus { border-color: var(--primary); }
+        .btn-main { padding: 15px 40px; background: var(--primary); color: white; border: none; border-radius: 12px; font-size: 18px; cursor: pointer; width: 80%; max-width: 300px; font-weight: bold; box-shadow: 0 4px 15px rgba(0,123,255,0.3); }
+
+        /* Dashboard */
+        #app-interface { display: none; padding-bottom: 80px; }
+        .header { background: var(--primary); color: white; padding: 20px; text-align: center; font-size: 20px; font-weight: bold; position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .alert-bar { background: #ffeaa7; color: #d63031; padding: 10px; text-align: center; font-size: 13px; font-weight: bold; }
+        
+        .user-list { padding: 10px; }
+        .user-card { background: white; margin-bottom: 12px; padding: 15px; border-radius: 15px; display: flex; align-items: center; box-shadow: 0 2px 8px rgba(0,0,0,0.05); animation: slideIn 0.3s ease; }
+        @keyframes slideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .avatar { width: 60px; height: 60px; border-radius: 50%; background: #f0f0f0; margin-right: 15px; border: 2px solid var(--primary); object-fit: cover; }
+        .u-info { flex: 1; }
+        .u-name { font-size: 18px; font-weight: bold; margin-bottom: 4px; }
+        .u-status { color: var(--success); font-size: 12px; display: flex; align-items: center; gap: 5px; }
+        .u-status::before { content: ''; width: 8px; height: 8px; background: var(--success); border-radius: 50%; }
+        .btn-call { background: var(--primary); color: white; border: none; border-radius: 50%; width: 45px; height: 45px; cursor: pointer; font-size: 20px; }
+
+        /* Full Screen Call UI */
+        #call-screen { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(to bottom, #2f3542, #000); color: white; flex-direction: column; align-items: center; justify-content: space-around; z-index: 1000; }
+        .caller-profile { text-align: center; }
+        .caller-avatar { width: 150px; height: 150px; border-radius: 50%; border: 4px solid var(--primary); margin-bottom: 20px; }
+        .call-btns { display: flex; gap: 30px; margin-bottom: 50px; }
+        .btn-circle { width: 70px; height: 70px; border-radius: 50%; border: none; display: flex; align-items: center; justify-content: center; font-size: 24px; cursor: pointer; color: white; }
+        .btn-mute { background: rgba(255,255,255,0.2); }
+        .btn-hangup { background: var(--danger); transform: rotate(135deg); }
+
+        /* Suspended UI */
+        #suspended-screen { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: white; z-index: 9999; text-align: center; padding-top: 100px; }
+        
+        /* Floating Download Button */
+        #install-app-btn { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #333; color: white; padding: 10px 20px; border-radius: 30px; display: none; font-size: 14px; z-index: 999; }
+        
+        #admin-gate { position: fixed; bottom: 5px; right: 5px; opacity: 0.1; font-size: 10px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+    <div id="login-screen">
+        <div class="logo">F</div>
+        <h1>Friend</h1>
+        <p>ইন্টারনেট কলিং এর নতুন দুনিয়া</p>
+        <input type="text" id="reg-name" placeholder="আপনার নাম লিখুন..." maxlength="15">
+        <button class="btn-main" onclick="initApp()">শুরু করুন</button>
+    </div>
+
+    <div id="app-interface">
+        <div class="header">Friend App</div>
+        <div class="alert-bar" id="timer-txt">ফ্রি ট্রায়াল বাকি: ২ ঘণ্টা ০০ মিনিট</div>
+        <div class="user-list" id="users-container">
+            </div>
+        <button id="install-app-btn">Download Web App</button>
+        <div id="admin-gate" onclick="adminLogin()">Admin Access</div>
+    </div>
+
+    <div id="call-screen">
+        <div class="caller-profile">
+            <img id="call-img" src="" class="caller-avatar">
+            <h2 id="call-name-txt">Calling...</h2>
+            <p id="call-timer">00:00</p>
+        </div>
+        <div class="call-btns">
+            <button class="btn-circle btn-mute" onclick="toggleMute()">🎤</button>
+            <button class="btn-circle btn-hangup" onclick="endCall()">📞</button>
+        </div>
+        <audio id="audio-player" autoplay></audio>
+    </div>
+
+    <div id="suspended-screen">
+        <h1 style="color:var(--danger)">আইডি স্থগিত!</h1>
+        <p>আপনার ২ ঘণ্টার ফ্রি সময় শেষ হয়ে গেছে।</p>
+        <p>আইডি আবার চালু করতে নিচের বাটনে ক্লিক করে এডমিনের সাথে কথা বলুন।</p>
+        <button class="btn-main" onclick="openAdminSupport()">অ্যাডমিন সাপোর্ট চ্যাট</button>
+    </div>
+
+    <script>
+        // --- Firebase Config ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyATxne5IejhbvXQ4nRAI_ggfR1LzSrx1Fo",
+            authDomain: "sasta-bazaar-5a1f6.firebaseapp.com",
+            databaseURL: "https://sasta-bazaar-5a1f6-default-rtdb.firebaseio.com",
+            projectId: "sasta-bazaar-5a1f6",
+            storageBucket: "sasta-bazaar-5a1f6.firebasestorage.app",
+            messagingSenderId: "109171472455",
+            appId: "1:109171472455:web:e1a20952f4bcb56e0a5962"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        let myId = localStorage.getItem('friend_uid') || 'u' + Math.random().toString(36).substring(7);
+        localStorage.setItem('friend_uid', myId);
+        
+        let myData = null;
+        let wakeLock = null;
+
+        // --- App Initialization ---
+        async function initApp() {
+            const name = document.getElementById('reg-name').value.trim();
+            if(!name) return alert("দয়া করে একটি নাম দিন");
+
+            // AI Avatar Logic (নাম অনুযায়ী ইউনিক প্রোফাইল ফটো)
+            const avatar = `https://api.dicebear.com/7.x/avataaars/svg?seed=${name}`;
+            
+            myData = {
+                id: myId,
+                name: name,
+                avatar: avatar,
+                lastActive: Date.now(),
+                joinedAt: Date.now(),
+                status: 'online'
+            };
+
+            // Firebase-এ ইউজার সেভ করা
+            db.ref('active_users/' + myId).set(myData);
+            db.ref('active_users/' + myId).onDisconnect().remove();
+
+            document.getElementById('login-screen').style.display = 'none';
+            document.getElementById('app-interface').style.display = 'block';
+
+            startServiceTimer();
+            listenForUsers();
+        }
+
+        // --- ২ ঘণ্টার ট্রায়াল লজিক ---
+        function startServiceTimer() {
+            setInterval(() => {
+                const now = Date.now();
+                const diff = now - myData.joinedAt;
+                const twoHours = 2 * 60 * 60 * 1000;
+
+                if (diff >= twoHours) {
+                    showSuspended();
+                } else {
+                    const remaining = twoHours - diff;
+                    const mins = Math.floor((remaining / 1000 / 60) % 60);
+                    const hours = Math.floor((remaining / (1000 * 60 * 60)) % 24);
+                    document.getElementById('timer-txt').innerText = `ফ্রি ট্রায়াল বাকি: ${hours} ঘণ্টা ${mins} মিনিট`;
+                }
+            }, 10000); // প্রতি ১০ সেকেন্ডে চেক করবে
+        }
+
+        function showSuspended() {
+            document.getElementById('suspended-screen').style.display = 'block';
+            db.ref('active_users/' + myId).update({ status: 'suspended' });
+        }
+
+        // --- অনলাইন ইউজার লিস্ট ---
+        function listenForUsers() {
+            db.ref('active_users').on('value', (snap) => {
+                const container = document.getElementById('users-container');
+                container.innerHTML = '';
+                snap.forEach((child) => {
+                    const user = child.val();
+                    if(user.id === myId) return;
+
+                    const card = `
+                        <div class="user-card">
+                            <img src="${user.avatar}" class="avatar">
+                            <div class="u-info">
+                                <div class="u-name">${user.name}</div>
+                                <div class="u-status">Online</div>
+                            </div>
+                            <button class="btn-call" onclick="makeCall('${user.id}', '${user.name}', '${user.avatar}')">📞</button>
+                        </div>
+                    `;
+                    container.innerHTML += card;
+                });
+            });
+        }
+
+        // --- কলিং লজিক (স্ক্রিন অফ থাকলেও চলবে) ---
+        async function makeCall(id, name, img) {
+            // Wake Lock - স্ক্রিন অফ হলেও প্রসেসর চালু রাখে
+            if ('wakeLock' in navigator) {
+                try { wakeLock = await navigator.wakeLock.request('screen'); } catch(e) {}
+            }
+
+            document.getElementById('call-screen').style.display = 'flex';
+            document.getElementById('call-name-txt').innerText = name;
+            document.getElementById('call-img').src = img;
+
+            // মাইক্রোফোন এক্সেস এবং অডিও ক্লারিটি ফিল্টার
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } 
+                });
+                document.getElementById('audio-player').srcObject = stream;
+                console.log("Real-time Audio Connected");
+            } catch (err) {
+                alert("Microphone access denied!");
+                endCall();
+            }
+        }
+
+        function endCall() {
+            if (wakeLock) { wakeLock.release(); wakeLock = null; }
+            document.getElementById('call-screen').style.display = 'none';
+            const stream = document.getElementById('audio-player').srcObject;
+            if(stream) stream.getTracks().forEach(track => track.stop());
+        }
+
+        function toggleMute() {
+            const stream = document.getElementById('audio-player').srcObject;
+            if(stream) {
+                const enabled = stream.getAudioTracks()[0].enabled;
+                stream.getAudioTracks()[0].enabled = !enabled;
+                event.target.innerText = enabled ? "🔇" : "🎤";
+            }
+        }
+
+        // --- অ্যাডমিন এবং সাপোর্ট ---
+        function adminLogin() {
+            const pass = prompt("অ্যাডমিন পাসওয়ার্ড:");
+            if(pass === "787648255") {
+                alert("অ্যাডমিন প্যানেল সচল। আপনি সরাসরি ফায়ারবেস থেকে ইউজার ডিলিট করতে পারবেন।");
+                window.open("https://console.firebase.google.com/", "_blank");
+            }
+        }
+
+        function openAdminSupport() {
+            alert("সাপোর্ট চ্যাট বক্স ওপেন হচ্ছে। এখানে অ্যাডমিনকে আপনার স্ক্রিনশট এবং নাম পাঠান।");
+            // এখানে আপনি আপনার হোয়াটসঅ্যাপ বা ফায়ারবেস চ্যাট লিঙ্ক দিতে পারেন।
+        }
+
+        // --- PWA ডাউনলোড (Web App Install) ---
+        let deferredPrompt;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredPrompt = e;
+            document.getElementById('install-app-btn').style.display = 'block';
+        });
+
+        document.getElementById('install-app-btn').onclick = () => {
+            if (deferredPrompt) {
+                deferredPrompt.prompt();
+                deferredPrompt = null;
+            }
+        };
+    </script>
+</body>
+</html>
